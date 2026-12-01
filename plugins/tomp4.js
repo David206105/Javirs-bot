@@ -11,7 +11,7 @@ const MIN_STEP = 20;
 const STATIC_STEP = 100;
 const STATIC_MS = 1000;
 const DEFAULT_AUDIO_MS = 10000;
-const MAX_MS = 30000;
+const MAX_MS = 60000;
 
 function getStickerTarget(message) {
   const m = unwrapMessage(message.message);
