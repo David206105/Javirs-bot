@@ -6,7 +6,7 @@ const { downloadContentFromMessage } = require('../utils/baileys');
 const { sendReaction, filepathTemp, getMessageContent, unwrapMessage } = require('../utils/common');
 const logger = require('../utils/logger');
 
-const MAX_SECONDS = 5 * 60;
+const MAX_SECONDS = 60;
 const MAX_BYTES = 50 * 1024 * 1024;
 const MAX_DOC_BYTES = 100 * 1024 * 1024;
 const FFMPEG_TIMEOUT = 300 * 1000;
