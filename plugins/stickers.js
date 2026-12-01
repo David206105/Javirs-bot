@@ -23,8 +23,8 @@ ffmpeg.setFfmpegPath(resolveFfmpegPath());
 const MAX_STICKER_JOBS = 30;
 const FFMPEG_TIMEOUT = 2 * 60 * 1000;
 const DOWNLOAD_TIMEOUT = 2 * 60 * 1000;
-const MAX_VIDEO_DURATION = 12;
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const MAX_VIDEO_DURATION = 60;
+const MAX_FILE_SIZE = 100 * 1024 * 1024;
 const STICKER_SIZE = 512;
 const TARGET_ANIMATED = (Number(process.env.STICKER_MAX_KB) || 1000) * 1024;
 const TARGET_STATIC = 280 * 1024;
@@ -70,7 +70,9 @@ const VIDEO_LEVELS = [
 ];
 const VIDEO_COMPRESSION = 2;
 const ESTIMATE_MARGIN = 0.95;
-const SHORTER_SECONDS = [8, 5];
+
+// Não reduzir automaticamente a duração dos vídeos.
+const SHORTER_SECONDS = [];
 
 const FONT_FILE = [
   'C:/Windows/Fonts/arialbd.ttf',
@@ -280,15 +282,16 @@ async function convertToWebP(input, isVideo, overlayText, canShorten, preFilter 
       if (!best || result.length < best.length) best = result;
       level = isVideo ? nextVideoLevel(level, result.length, target) : level + 1;
     }
-    if (isVideo && canShorten) {
-      const last = VIDEO_LEVELS.length - 1;
-      for (const seconds of SHORTER_SECONDS) {
-        await runFfmpeg(middle, videoOpts(last, seconds), output, 'webp', `fps=${VIDEO_LEVELS[last].fps}`);
-        const result = await fs.readFile(output);
-        if (result.length <= target) return result;
-        if (result.length < best.length) best = result;
-      }
+
+    // Se o vídeo completo não couber, não enviar uma versão encurtada.
+    if (isVideo) {
+      if (fit) return fit;
+
+      const error = new Error('O vídeo completo não coube no limite de tamanho da figurinha.');
+      error.userMsg = 'Não consegui converter o vídeo completo sem encurtá-lo. Tente um vídeo menor ou com menor resolução.';
+      throw error;
     }
+
     logger.warn(`Sticker quedó en ${(best.length / 1024).toFixed(0)}KB tras máxima compresión`);
     return best;
   } finally {
@@ -496,7 +499,9 @@ const sizeText = (bytes) => `Pesa ${(bytes / 1048576).toFixed(1)}MB. Máximo ${M
 const handler = async (message, sock, reply) => {
   const jid = message.key.remoteJid;
   const body = getMessageContent(message);
-  const withSound = body.split(/\s+/, 1)[0].toLowerCase() === '#s+a';
+  const withSound = ['#s+a', '!figsom'].includes(
+    body.split(/\s+/, 1)[0].toLowerCase()
+  );
   const senderId = (message.key.participant || jid).replace(/:\d+@/, '@');
   const creatorName = message.pushName || senderId.split('@')[0];
 
@@ -511,12 +516,12 @@ const handler = async (message, sock, reply) => {
   if (link) return stickerFromLink({ message, sock, reply, fail, link, body, withSound, creatorName });
   if (!media) {
     return fail(withSound
-      ? 'Responde a un video con "#s+a", o manda "#s+a <link>".'
+      ? 'Responde a un video con "#s+a" o "!figsom", o manda el comando seguido de un link.'
       : `Responde a una imagen o video con "#s", o manda "#s <link>" de ${SITES_TEXT}.`);
   }
   if (media.invalid) return fail('Formato no compatible. Envía una imagen, un video o un gif.');
   if (media.unsupported) return fail('Formato no compatible. Envía JPG, PNG, GIF, WEBP, BMP, MP4, WEBM, MOV, AVI o 3GP.');
-  if (withSound && !media.isVideo) return fail('#s+a es para videos con audio. Para imágenes usa #s.');
+  if (withSound && !media.isVideo) return fail('#s+a y !figsom son para videos con audio. Para imágenes usa #s.');
 
   const declaredSize = Number(media.content.fileLength) || 0;
   if (declaredSize > MAX_FILE_SIZE) return fail(sizeText(declaredSize));
@@ -554,4 +559,9 @@ const loggedHandler = async (message, ...rest) => {
   }
 };
 
-module.exports = { command: '#s', aliases: ['#sticker', '#stiker', '#s+a'], handler: loggedHandler, logsCommand: true };
+module.exports = {
+  command: '#s',
+  aliases: ['#sticker', '#stiker', '#s+a', '!figsom'],
+  handler: loggedHandler,
+  logsCommand: true
+};
